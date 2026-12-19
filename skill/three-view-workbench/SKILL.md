@@ -1,12 +1,13 @@
 ---
 name: three-view-workbench
-description: Build, locally verify, section, probe, diff, and export 3D CSG + first-angle three-view models for Three-View Workbench v0.8.0, v0.8.1, and v0.8.2. Use when turning a mechanical drawing, sketch, or part description into an importable workbench JSON with offline projection checks, A-A full sections, point-in-solid probes, tangency audits, and DXF / binary STL export. Do not use for 2D-only architectural/PCB drafting or tasks explicitly requiring FreeCAD, OpenSCAD, or STEP output.
-compatibility: Requires Node.js >= 18, Playwright, Edge/Chromium, and a verified Three-View Workbench v0.8.0, v0.8.1, or v0.8.2 HTML.
+description: Build, locally verify, section, probe, diff, and export 3D CSG + first-angle three-view models for Three-View Workbench v0.8.0 through v0.9.1. Use when turning a mechanical drawing, sketch, or part description into an importable workbench JSON with offline projection checks, A-A full sections, point-in-solid probes, tangency audits, and DXF / binary STL export. Do not use for 2D-only architectural/PCB drafting or tasks explicitly requiring FreeCAD, OpenSCAD, or STEP output.
+metadata:
+  compatibility: Requires Node.js >= 18, Playwright, Edge/Chromium, and a verified Three-View Workbench v0.8.0 through v0.9.1 HTML.
 ---
 
-# Three-View Workbench Skill (v0.8.0 / v0.8.1 / v0.8.2)
+# Three-View Workbench Skill (v0.8.0 – v0.9.1)
 
-Build 3D CSG models and verify them 100% offline against a verified **v0.8.0, v0.8.1, or v0.8.2 workbench** before handing deliverables to the user. Always resolve `scripts/tvw.mjs` relative to this `SKILL.md`'s directory (`<skill-dir>/scripts/tvw.mjs`).
+Build 3D CSG models and verify them 100% offline against a verified **v0.8.0 through v0.9.1 workbench** before handing deliverables to the user. Always resolve `scripts/tvw.mjs` relative to this `SKILL.md`'s directory (`<skill-dir>/scripts/tvw.mjs`).
 
 ## Core Rules
 
@@ -23,6 +24,7 @@ Build 3D CSG models and verify them 100% offline against a verified **v0.8.0, v0
    - Separate explicit dimensions (`source: "drawing"` / `"user"`), estimates (`"estimate"`), and open `questions`.
    - **Q1 must check the outer silhouette and every corner of all supplied views** (mark any missing view as having no source view for verification) before checking internal features.
 2. **Draft `round-1/candidate.json`** following [references/schema.md](references/schema.md).
+   - If two interpretations change material, keep the evidence fixed and draft A and B in identical units and coordinates. On builds with `compareCandidates`, add `--alternative B.json`. Unless you specify a section, the CLI sections A at a suggested difference. Verify `comparison.section.witness` against the source. A negative search cannot prove equality.
 3. **Run local `render`** (add `--compare <source.png>`, `--centerlines` for holes/cylinders, `--section <V|H|W> --section-world <coord>` for internal cavities/counterbores, `--probe "x,y,z;..."` on both sides of thin walls/floors with expected `solid`/`void` stated beforehand, and `--dxf` if CAD export is requested):
    ```powershell
    node <skill-dir>/scripts/tvw.mjs render round-1/candidate.json --out round-1 --compare <source.png> --centerlines

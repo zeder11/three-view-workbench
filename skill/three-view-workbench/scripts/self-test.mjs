@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Repeatable acceptance test for three-view-workbench skill v0.1 MVP.
- * Exercises the 3 public cases against pinned v0.8.0 offline HTML:
+ * Exercises public cases against a pinned offline workbench:
  *   1. Blind hole wrongly built as through-hole -> fixed round 2
  *   2. Near-tangent fillet kink -> fixed via rounded_poly round 2
  *   3. Two-view ambiguous hole depth -> stays honestly in undecided
@@ -16,9 +16,21 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(SKILL_ROOT, '..', '..');
-const version = process.argv[2] || 'v0.8.0';
-assert.ok(['v0.8.0','v0.8.1','v0.8.2'].includes(version), 'Expected v0.8.0, v0.8.1, or v0.8.2');
-const DEFAULT_HTML = path.join(REPO_ROOT, '发布包', version, 'app', 'three-view-workbench.html');
+import { workbenchPins, workbenchPaths } from './workbench-pins.mjs';
+import { createHash } from 'node:crypto';
+const requested = process.argv[2]?.replace(/^v/, '');
+if (requested !== undefined) assert.ok(Object.hasOwn(workbenchPins, requested), 'Unknown version');
+const builds = workbenchPaths(REPO_ROOT).filter(p => fs.existsSync(p));
+const versionAt = p => {
+  const hash = createHash('sha256').update(fs.readFileSync(p)).digest('hex').toUpperCase();
+  return Object.keys(workbenchPins).find(v => workbenchPins[v] === hash);
+};
+const DEFAULT_HTML = requested ? builds.find(p => versionAt(p) === requested) : builds[0];
+assert.ok(DEFAULT_HTML, 'No matching workbench found');
+const pinned = versionAt(DEFAULT_HTML);
+assert.ok(pinned, 'Default workbench does not match a pinned build');
+const version = 'v' + pinned;
+console.log('Skill test ' + version + ' ' + DEFAULT_HTML);
 const TVW = path.join(__dirname, 'tvw.mjs');
 const EX = path.join(SKILL_ROOT, 'examples');
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'tvw-skill-test-'));
@@ -90,7 +102,13 @@ function runRender(exampleFile, subDir, extraArgs = []) {
 
 // Case 1: Blind hole mistakenly built as through-hole (round 1) vs fixed blind hole (round 2)
 const c1r1 = runRender('01-blind-hole-as-through.json', 'case1-round1');
-const c1r2 = runRender('01-blind-hole-fixed.json', 'case1-round2');
+const c1r2 = runRender('01-blind-hole-fixed.json', 'case1-round2', ['v0.8.3','v0.9.0','v0.9.1'].includes(version)
+  ? ['--alternative', path.join(EX,'01-blind-hole-as-through.json')] : []);
+if (['v0.8.3','v0.9.0','v0.9.1'].includes(version)) {
+  assert.deepEqual(c1r2.comparison.section.witness.states, ['solid','void']);
+  assert.ok(c1r2.section?.hatchCount > 0 && fs.existsSync(c1r2.artifacts.sectionPng));
+  assert.equal(c1r2.status, 'needs_review');
+}
 assert.equal(c1r1.status, 'needs_review', 'Case 1 round 1 has undecided items and must be needs_review');
 assert.equal(c1r1.ok, false, 'needs_review candidate must NOT report top-level ok: true');
 assert.ok(c1r1.candidate.threeState.undecided.some(x => x.text.includes('当前为通孔')), 'Case 1 round 1 must flag step 2 as through hole');
@@ -142,8 +160,13 @@ const c4Center = runRender('04-stepped-counterbore-block.json', 'case4-section-c
   '--centerlines',
   '--dxf',
   '--probe', '30,20,25; 30,20,10; 10,20,15; 30,20,5',
-  '--compare', previewRef
+  '--compare', previewRef,
+  ...(['v0.8.2','v0.8.3','v0.9.0','v0.9.1'].includes(version) ? ['--stl'] : [])
 ]);
+if (['v0.8.2','v0.8.3','v0.9.0','v0.9.1'].includes(version)) {
+  const stl = fs.readFileSync(c4Center.artifacts.stl);
+  assert.ok(stl.length > 84 && stl.length === 84 + stl.readUInt32LE(80) * 50);
+}
 const c4Flank = runRender('04-stepped-counterbore-block.json', 'case4-section-flank', ['--section', 'W', '--section-world', '10']);
 assert.equal(c4Center.section?.ok, true, 'Center W full section must succeed');
 assert.equal(c4Center.section.view, 'W', 'Center section view must be W');
@@ -197,4 +220,4 @@ console.log('PASS Case 5: offline diff verified (step 1 unchanged, step 2 modifi
 
 // Clean up temporary output directory after verification
 fs.rmSync(OUT, { recursive: true, force: true });
-console.log('\nALL SKILL ACCEPTANCE CHECKS PASSED (hash lock + 5 cases + 7 round-trips + 2 full sections + DXF + diff, 0 network, 0 page errors)');
+console.log('\nALL SKILL ACCEPTANCE CHECKS PASSED (hash lock + 5 cases + 7 round-trips + sections + DXF + diff, 0 network, 0 page errors)');

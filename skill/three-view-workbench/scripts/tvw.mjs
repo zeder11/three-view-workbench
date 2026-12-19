@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Three-View Workbench Skill CLI (v0.8.0 DOM adapter and v0.8.1/v0.8.2 Agent API v1)
+ * Three-View Workbench Skill CLI (v0.8.0 DOM adapter and v0.8.1+ Agent API v1)
  * Commands:
  *   node tvw.mjs check  <candidate.json> [--out <dir>] [--html <path>]
  *   node tvw.mjs render <candidate.json> --out <dir> [--html <path>]
@@ -19,7 +19,7 @@ const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SKILL_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-import { workbenchPins } from './workbench-pins.mjs';
+import { workbenchPins, workbenchPaths } from './workbench-pins.mjs';
 
 function loadLocalConfig() {
   const cfgPath = path.join(SKILL_ROOT, 'config.local.json');
@@ -50,14 +50,8 @@ function resolveDefaultHtml() {
   const candidates = [
     process.env.TVW_WORKBENCH_HTML,
     LOCAL_CONFIG.workbenchHtml,
-    path.join(REPO_ROOT, 'app', 'three-view-workbench.html'),
-    path.join(REPO_ROOT, '发布包', 'v0.8.2', 'app', 'three-view-workbench.html'),
-    path.join(REPO_ROOT, '发布包', 'v0.8.1', 'app', 'three-view-workbench.html'),
-    path.join(REPO_ROOT, '发布包', 'v0.8.0', 'app', 'three-view-workbench.html'),
-    path.join(process.cwd(), 'app', 'three-view-workbench.html'),
-    path.join(process.cwd(), '发布包', 'v0.8.2', 'app', 'three-view-workbench.html'),
-    path.join(process.cwd(), '发布包', 'v0.8.1', 'app', 'three-view-workbench.html'),
-    path.join(process.cwd(), '发布包', 'v0.8.0', 'app', 'three-view-workbench.html')
+    ...workbenchPaths(REPO_ROOT),
+    ...workbenchPaths(process.cwd())
   ].filter(Boolean).map(p => path.resolve(p));
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
@@ -80,6 +74,7 @@ function usage() {
     '  --section-world <coord>  Cut plane position in candidate world coordinates (auto-converted to 0..100)',
     '  --section-reverse        Reverse viewing direction along the cut axis',
     '  --probe "x,y,z;..."      Query point-in-solid (solid/void/surface + CSG implicit field) in candidate world coordinates',
+    '  --alternative <B.json>  Compare another AI candidate in the same frame. Auto-section A unless --section was given (v0.8.3+)',
     '  --compare <source.png>   Compose side-by-side compare.png (source drawing vs rendered sheet.png) during render',
     '  --centerlines            Enable workbench centerlines before capturing sheet.png and OQA inspection',
     '  --dxf                    Export three-view DXF (and section DXF when --section is set) during render',
@@ -146,6 +141,7 @@ function parseArgs(argv) {
   let exportStl = false;
   let centerlines = false;
   let probes = [];
+  let alternative = null;
   let comparePath = null;
   for (let i = 2; i < args.length; i++) {
     if (args[i] === '--out' && args[i + 1]) outDir = path.resolve(args[++i]);
@@ -155,6 +151,7 @@ function parseArgs(argv) {
     else if (args[i] === '--stl') exportStl = true;
     else if (args[i] === '--centerlines') centerlines = true;
     else if (args[i] === '--probe' && args[i + 1]) probes.push(...parseProbes(args[++i]));
+    else if (args[i] === '--alternative' && args[i + 1]) alternative = path.resolve(args[++i]);
     else if (args[i] === '--compare' && args[i + 1]) comparePath = path.resolve(args[++i]);
     else if (args[i] === '--section' && args[i + 1]) {
       const v = String(args[++i]).toUpperCase();
@@ -208,7 +205,7 @@ function parseArgs(argv) {
     console.error('Error: --section-pos, --section-world, and --section-reverse require --section <V|H|W>');
     process.exit(2);
   }
-  return { cmd, input: path.resolve(input), outDir, htmlPath, allowUnpinned, sectionView, sectionPos, sectionWorld, sectionReverse, exportDxf, exportStl, centerlines, probes, comparePath };
+  return { cmd, input: path.resolve(input), outDir, htmlPath, allowUnpinned, sectionView, sectionPos, sectionWorld, sectionReverse, exportDxf, exportStl, centerlines, probes, comparePath, alternative };
 }
 
 function loadPlaywright() {
@@ -284,6 +281,15 @@ function buildMarkdownReport(res) {
     for (const f of findings) lines.push(`  - [${f.severity}] \`${f.code}\`: ${f.text || JSON.stringify(f)}`);
   } else {
     lines.push('- **本机一致性检查**：未发现支持范围内的尺寸／孔段覆盖冲突（不代表与原图一致）。');
+  }
+  if (res.comparison) {
+    const { rays, changedRays, section } = res.comparison;
+    lines.push('- **双候选核对** ' + changedRays + ' / ' + rays + ' 条采样射线发现材料差异。未发现差异不代表两模型等价。');
+    if (section) {
+      const {view, worldPosition, witness} = section;
+      lines.push('  - 建议全剖 ' + view + ' @ ' + worldPosition.toFixed(4) + '。核对点 (' +
+        witness.point.map(x => x.toFixed(4)).join(', ') + ') 在 A / B 中分别为 ' + witness.states.join(' / ') + '。请对照原图判断。');
+    }
   }
   if (res.candidate.nearTangent?.length) {
     lines.push(`- **近相切提醒（${res.candidate.nearTangent.length}）**：`);
@@ -509,7 +515,7 @@ async function run() {
       pipelineOk: false,
       status: 'failed',
       needsReview: true,
-      reviewReasons: [`Workbench HTML SHA-256 mismatch: expected a verified v0.8.0 or v0.8.1 build, got ${htmlSha256}. Pass --allow-unpinned only for deliberate compatibility testing.`],
+      reviewReasons: [`Workbench HTML SHA-256 mismatch: expected a verified build from workbench-pins.mjs, got ${htmlSha256}. Pass --allow-unpinned only for deliberate compatibility testing.`],
       command: opts.cmd,
       input: opts.input,
       compatibility: { ok: false, mode: null, apiVersion: null, version: null, htmlSha256, pinnedSha256, matchesPinnedV080: false }
@@ -573,7 +579,7 @@ async function run() {
     if (!compat.ok) {
       throw new Error(`Workbench compatibility check failed (${compat.mode}). Missing: ${compat.missing.join(', ')}`);
     }
-    if ((pinnedVersion === '0.8.1' || pinnedVersion === '0.8.2') && compat.mode !== 'agent-api') {
+    if (pinnedVersion && !matchesPinnedV080 && (compat.mode !== 'agent-api' || compat.version !== pinnedVersion)) {
       throw new Error(`The pinned v${pinnedVersion} workbench must expose Agent API v1.`);
     }
     const useAgentApi = compat.mode === 'agent-api';
@@ -737,6 +743,23 @@ async function run() {
 
     allExternalRequests.push(...p1.externalRequests);
     allPageErrors.push(...p1.pageErrors);
+    let comparison = null;
+    if (opts.alternative && candidateInfo.ok) {
+      if (!useAgentApi) throw new Error('--alternative requires compareCandidates (v0.8.3+)');
+      const other = fs.readFileSync(opts.alternative, 'utf8');
+      comparison = await p1.page.evaluate(([a,b]) => {
+        const api = window.__workbench.agent;
+        if (!api.capabilities.includes('compareCandidates') || typeof api.compareCandidates !== 'function')
+          throw new Error('--alternative requires compareCandidates (v0.8.3+)');
+        return api.compareCandidates(a, b);
+      }, [rawText, other]);
+      if (!comparison.ok) throw new Error(comparison.error);
+      comparison.alternativeSha256 = crypto.createHash('sha256').update(other).digest('hex');
+      if (comparison.section && !opts.sectionView) {
+        opts.sectionView = comparison.section.view;
+        opts.sectionWorld = comparison.section.worldPosition;
+      }
+    }
     await p1.ctx.close();
 
     if (!candidateInfo.ok) {
@@ -1220,6 +1243,12 @@ async function run() {
       && allExternalRequests.length === 0
       && allPageErrors.length === 0;
     const reviewReasons = [];
+    if (comparison) reviewReasons.push(comparison.changedRays ?
+      'Candidates differ in material. Check the suggested section against the source.' :
+      'No difference on sampled rays. Equivalence and drawing fidelity are not established.');
+    for (const f of candidateInfo.health?.findings || []) {
+      if (f.severity === 'notice') reviewReasons.push('Review (' + f.code + '): ' + f.text);
+    }
     let hardFail = !pipelineOk;
 
     const conflicts = (candidateInfo.health?.findings || []).filter(f => f.severity === 'conflict');
@@ -1304,6 +1333,7 @@ async function run() {
       roundTrip,
       section: sectionSummary,
       probes: probeResults,
+      ...(comparison ? { comparison } : {}),
       dxf: dxfSummary,
       stl: stlSummary,
       artifactHashes,

@@ -1,26 +1,32 @@
 {
-  "version": "v0.8.2",
+  "version": "v0.9.1",
   "status": "ready-to-publish",
-  "baseVersion": "v0.8.1",
+  "baseVersion": "v0.9.0",
+  "previousPublicVersion": "v0.8.2",
   "entry": "app/three-view-workbench.html",
-  "appBytes": 1351200,
-  "appSha256": "9ca73c41d4480d66c3f6d6bbcb764ac8c64eab874a42209b27629fd10ea7b4c1",
+  "appBytes": 1446391,
+  "appSha256": "43c81bde7bb91f2f25844bd8a95839a014b5b0f85e30c09166998d4a851c8c31",
   "agentApiVersion": 1,
   "verification": {
-    "browser": "Microsoft Edge",
+    "browser": "Microsoft Edge 159.0.4402.70",
     "offlineSmokePassed": true,
-    "featureSuitePassed": true,
-    "agentApiRegressionPassed": true,
-    "meshParitySyntheticModels": 19,
-    "meshParityComparisons": 38,
-    "stlExportSupported": true,
-    "lBracketRecipeSupported": true,
-    "layeredDxfViews": [
-      "three-view",
-      "full-section"
+    "coreChecks": 30,
+    "defaultChecks": 34,
+    "legacyExamples": 45,
+    "modelFormats": [
+      3,
+      4,
+      5,
+      6
     ],
-    "homepageDownloadMatchesApp": true,
-    "realProviderCallsDuringOfflineVerification": 0
+    "comparisonBase": "v0.9.0",
+    "agentApiRegressionPassed": true,
+    "skillCases": 5,
+    "roundTrips": 7,
+    "additionalSyntheticFaults": 36,
+    "additionalFaultsFlagged": 34,
+    "mobileBrowserSimulation": true,
+    "physicalMobileVerified": false
   },
   "generalRecognitionAccuracyValidated": false,
   "publishedByThisPass": false

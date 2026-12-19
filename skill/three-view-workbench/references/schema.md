@@ -1,6 +1,6 @@
-# Three-View Workbench v0.8.0 AI JSON Schema & Curve Recipes
+# Three-View Workbench v0.8.0–v0.9.1 AI JSON Schema & Curve Recipes
 
-Pinned baseline: `发布包/v0.8.0/app/three-view-workbench.html` (SHA-256 `b7f002932bc9841bc61491aa2e757999b601c7e24f3b0f8d35ca28786af6c569`).
+Original contract baseline, still supported: `发布包/v0.8.0/app/three-view-workbench.html` (SHA-256 `b7f002932bc9841bc61491aa2e757999b601c7e24f3b0f8d35ca28786af6c569`).
 
 ## Common Pitfalls (Lessons from Blind Tests)
 
@@ -88,3 +88,7 @@ All sketches use `op` (`"add"|"sub"|"keep"`), `view` (`"V"|"H"|"W"`), `lo`, `hi`
 - **Smooth tangency**: Does `oqa.tangency` report `passed` with `0` fake seams and `0.00°` kink, or did a hand-rounded sagitta create a near-tangent slip?
 - **Abstention**: If views leave depth/radius/feature type undetermined, is it listed in `questions` and kept in `undecided`?
 - For joined surfaces, intersecting holes or selection of an off-centre section, see the [geometry review playbook](validation.md#geometry-review-playbook).
+
+## Local bore evidence
+
+Use a single logical step for a simple bore, e.g. a blind_hole with a spatial axis and ordered axial range in the original unit. For a known diameter or depth, use distinct feature readings such as 孔径 and 盲孔深度 (hole diameter and blind hole depth). Never turn an estimate into a drawing reading to make a check pass. Keep stepped, intersecting or angled cuts explicit and inspect their sections.

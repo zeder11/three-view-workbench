@@ -9,3 +9,6 @@ Thumbs.db
 /私有评测/
 /.codex-remote-attachments/
 *.har
+
+**/config.local.json
+node_modules/
